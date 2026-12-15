@@ -1,5 +1,7 @@
 ﻿# My1AMWallpaperDesign
 
+imagine mama comes and sees ur wallpaper so lets add curtains lol
+
 ![curtains opening and closing](preview.gif)
 
 made this at 1am because my wallpaper felt too exposed lol
