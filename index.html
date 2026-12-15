@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Noir Curtains</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  /* Same as Windows "Fill": cover the screen, centred. */
+  #bg {
+    position: fixed; inset: 0; background-color: #000;
+    background-image: url("wallpaper.jpg");
+    background-position: center; background-size: cover; background-repeat: no-repeat;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="c"></canvas>
+<script>
+/* ---------- settings (fractions of the screen) ---------- */
+const AREA_LEFT  = 0.50;   // curtains cover from here ...
+const AREA_RIGHT = 1.0;    // ... to the right edge
+const FOLDS      = 10;     // folds per drape
+const OPEN_TOP_W = 0.035;  // drape width at the top when open
+const OPEN_BOT_W = 0.10;   // drape width at the bottom when open (flares out)
+const SWAG_LOOPS = 3;      // draped loops across the top
+/* --------------------------------------------------------- */
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W, H, dpr;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener('resize', resize); resize();
+
+/* 0 = closed (covering her), 1 = open. Remembered between restarts. */
+let target = +(localStorage.getItem('curtainOpen') || 0);
+let pos = target, vel = 0;
+let pull = 0, pullVel = 0, kick = 0, hover = false;
+
+const MID = (AREA_LEFT + AREA_RIGHT) / 2;
+const panels = [
+  { side: 'L', anchor: AREA_LEFT - 0.004, closedW: MID - AREA_LEFT + 0.03, seed: 1.3 },
+  { side: 'R', anchor: AREA_RIGHT + 0.004, closedW: AREA_RIGHT - MID + 0.03, seed: 4.1 }
+];
+const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const fabric = l => Math.round(5 + 36 * Math.pow(l, 2.3) + 30 * Math.pow(l, 16));
+
+/* ---------- flowing drapes ---------- */
+function drawDrape(p, t, e, v0) {
+  const ROWS = 36, COLS = FOLDS * 6;
+  const dir = p.side === 'L' ? 1 : -1;
+  const pts = [];
+  for (let r = 0; r <= ROWS; r++) {
+    const v = r / ROWS, hang = Math.pow(v, 1.3);
+    // closed: soft S-curve on the meeting edge; open: narrow at the top, sweeping out at the bottom
+    // both drapes share the same S-curve (in screen space) so they stay overlapped
+    const closedEdge = dir * 0.012 * Math.sin(v * Math.PI * 1.4 + t * 0.35) * hang;
+    const openW = OPEN_TOP_W + (OPEN_BOT_W - OPEN_TOP_W) * Math.pow(v, 1.8);
+    const width = (p.closedW + closedEdge) * (1 - e) + openW * e;
+    const row = [];
+    for (let c = 0; c <= COLS; c++) {
+      const u = c / COLS;
+      // gathered at the rod, flowing wider towards the hem
+      const spread = u * width * (0.92 + 0.08 * v);
+      const flow = 0.006 * hang * Math.sin(v * 4.2 - t * 0.9 + u * 3);   // ripples travel down
+      const breeze = 0.004 * hang * Math.sin(t * 0.6 + u * 1.5);
+      const swing = -v0 * 0.07 * hang * u * dir;
+      const x = (p.anchor + dir * spread + flow + breeze + swing) * W;
+      const y = v * (H + 6) + 4 * hang * Math.sin(u * 9 + t * 0.7);              // uneven hem
+      row.push([x, y]);
+    }
+    pts.push(row);
+  }
+  const depth = 0.6 + 0.4 * e;
+  for (let c = 0; c < COLS; c++) {
+    const u = (c + 0.5) / COLS;
+    // irregular, organic fold spacing
+    const ph = u * FOLDS * Math.PI * 2 + 0.9 * Math.sin(u * 7 + p.seed);
+    for (let r = 0; r < ROWS; r++) {
+      const v = (r + 0.5) / ROWS;
+      const fold = Math.cos(ph + 0.5 * Math.sin(v * 3 + t * 0.5 + u * 4));
+      const l = Math.max(0, Math.min(1, 0.5 + 0.5 * fold * depth));
+      const tone = fabric(l);
+      ctx.fillStyle = `rgb(${tone},${tone},${tone + 2})`;
+      const a0 = pts[r][c], a1 = pts[r][c + 1], b1 = pts[r + 1][c + 1], b0 = pts[r + 1][c];
+      ctx.beginPath();
+      ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0] + 0.8 * dir, a1[1]);
+      ctx.lineTo(b1[0] + 0.8 * dir, b1[1] + 0.8); ctx.lineTo(b0[0], b0[1] + 0.8);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  // white border along the flowing edge
+  edgeLine(pts.map(row => row[COLS]), 1.6, 0.95);
+  if (p.side === 'L') edgeLine(pts.map(row => row[0]), 1, 0.35);
+}
+
+function edgeLine(list, w, a) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,255,255,0.35)'; ctx.shadowBlur = 8;
+  ctx.strokeStyle = `rgba(245,245,245,${a})`; ctx.lineWidth = w;
+  ctx.beginPath();
+  list.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+  ctx.stroke(); ctx.restore();
+}
+
+/* ---------- draped swag across the top ---------- */
+function drawSwag(t) {
+  const x0 = (AREA_LEFT - 0.03) * W, x1 = W + 10;
+  const loopW = (x1 - x0) / SWAG_LOOPS;
+  const STRIPS = 14, SEG = 28;
+  for (let i = 0; i < SWAG_LOOPS; i++) {
+    const lx0 = x0 + i * loopW - loopW * 0.12, lx1 = lx0 + loopW * 1.24;
+    const sway = Math.sin(t * 0.8 + i * 1.7);
+    const curve = (f, s) => {                          // f: 0 top edge .. 1 bottom edge, s: 0..1 along
+      const sag = Math.pow(Math.sin(Math.PI * s), 1.1);
+      const depth = H * (0.035 + f * 0.085 + 0.004 * sway * f);
+      return [lx0 + s * (lx1 - lx0) + 4 * sway * f * sag, -2 + H * f * 0.02 + depth * sag];
+    };
+    for (let k = 0; k < STRIPS; k++) {
+      const f0 = k / STRIPS, f1 = (k + 1) / STRIPS;
+      const fold = Math.cos((f0 + f1) / 2 * 5.5 * Math.PI + sway * 0.3);
+      const tone = fabric(Math.max(0, Math.min(1, 0.5 + 0.45 * fold)));
+      ctx.fillStyle = `rgb(${tone},${tone},${tone + 2})`;
+      ctx.beginPath();
+      for (let j = 0; j <= SEG; j++) { const q = curve(f0, j / SEG); j ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
+      for (let j = SEG; j >= 0; j--) { const q = curve(f1, j / SEG); ctx.lineTo(q[0], q[1] + 0.8); }
+      ctx.closePath(); ctx.fill();
+    }
+    // the top of each loop is pinned at the screen top: fill above it
+    ctx.fillStyle = 'rgb(6,6,8)';
+    ctx.beginPath();
+    for (let j = 0; j <= SEG; j++) { const q = curve(0, j / SEG); j ? ctx.lineTo(q[0], q[1] + 0.5) : ctx.moveTo(q[0], q[1] + 0.5); }
+    ctx.lineTo(lx1, -2); ctx.lineTo(lx0, -2); ctx.closePath(); ctx.fill();
+    // white border on the lower edge
+    const edge = [];
+    for (let j = 0; j <= SEG; j++) edge.push(curve(1, j / SEG));
+    edgeLine(edge, 1.5, 0.9);
+  }
+}
+
+/* ---------- hanging pull ---------- */
+function pendant(t) {
+  const ax = (AREA_LEFT - 0.028) * W, ay = 0;
+  const len = H * 0.42 + pull * 34;
+  const ang = 0.035 * Math.sin(t * 1.3) + kick * 0.25 - vel * 0.15;
+  return { ax, ay, x: ax + Math.sin(ang) * len, y: ay + Math.cos(ang) * len, r: 13 };
+}
+function drawPull(t, e) {
+  const p = pendant(t);
+  ctx.strokeStyle = hover ? '#fff' : 'rgba(230,230,230,0.8)'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(p.ax, p.ay);
+  ctx.quadraticCurveTo(p.ax + (p.x - p.ax) * 0.3, (p.ay + p.y) / 2, p.x, p.y - p.r); ctx.stroke();
+  ctx.save();
+  if (hover) { ctx.shadowColor = 'rgba(255,255,255,0.7)'; ctx.shadowBlur = 16; }
+  // teardrop pendant: black with a white rim
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y - p.r - 6);
+  ctx.bezierCurveTo(p.x + p.r * 1.25, p.y - p.r * 0.2, p.x + p.r, p.y + p.r, p.x, p.y + p.r);
+  ctx.bezierCurveTo(p.x - p.r, p.y + p.r, p.x - p.r * 1.25, p.y - p.r * 0.2, p.x, p.y - p.r - 6);
+  ctx.fillStyle = '#070707'; ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = hover ? '#fff' : 'rgba(240,240,240,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(p.x, p.y + 2, 3 + 2 * e, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+  ctx.restore();
+  ctx.font = '11px Segoe UI, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = hover ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.28)';
+  ctx.fillText(target ? 'close' : 'open', p.x, p.y + p.r + 18);
+}
+function overPull(mx, my) {
+  const p = pendant(performance.now() / 1000);
+  return Math.hypot(mx - p.x, my - p.y) < p.r + 12;
+}
+cv.addEventListener('pointermove', ev => {
+  hover = overPull(ev.clientX, ev.clientY);
+  cv.style.cursor = hover ? 'pointer' : 'default';
+});
+cv.addEventListener('pointerdown', ev => {
+  if (!overPull(ev.clientX, ev.clientY)) return;
+  pullVel = 9; kick = target ? -0.3 : 0.3;
+  target = target ? 0 : 1;
+  localStorage.setItem('curtainOpen', target);
+});
+
+function drawShadow(e) {
+  const x = AREA_LEFT * W;
+  const g = ctx.createLinearGradient(x - 60, 0, x, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${0.5 * (1 - e)})`);
+  ctx.fillStyle = g; ctx.fillRect(x - 60, 0, 60, H);
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  vel += ((target - pos) * 7 - vel * 4.6) * dt;          // heavy, smooth glide
+  pos += vel * dt;
+  pullVel += (-pull * 60 - pullVel * 9) * dt;            // cord springs back after the tug
+  pull += pullVel * dt;
+  kick *= Math.pow(0.15, dt);
+  const e = ease(Math.max(0, Math.min(1, pos)));
+
+  ctx.clearRect(0, 0, W, H);
+  drawShadow(e);
+  drawDrape(panels[1], t, e, vel);
+  drawDrape(panels[0], t, e, -vel);
+  drawSwag(t);
+  drawPull(t, e);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
