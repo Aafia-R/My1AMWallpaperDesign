@@ -1,5 +1,7 @@
 ﻿# My1AMWallpaperDesign
 
+![curtains opening and closing](preview.gif)
+
 made this at 1am because my wallpaper felt too exposed lol
 
 it's a live wallpaper for windows. black curtains hang over the right side of the screen and there's a little cord hanging next to them. click the cord and the curtains slide open, click it again and they close. they also sway a bit on their own
