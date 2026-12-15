@@ -1,31 +1,19 @@
-# Noir Curtains
+﻿# My1AMWallpaperDesign
 
-An animated desktop wallpaper for Windows: flowing black curtains with white edges
-cover the right side of the screen. Click the hanging pull-cord and they glide open
-to reveal the picture behind, and click it again to close them.
+made this at 1am because my wallpaper felt too exposed lol
 
-## Use it
+it's a live wallpaper for windows. black curtains hang over the right side of the screen and there's a little cord hanging next to them. click the cord and the curtains slide open, click it again and they close. they also sway a bit on their own
 
-1. Install [Lively Wallpaper](https://github.com/rocksdanister/lively) (free, Microsoft Store).
-2. Download this repo.
-3. In Lively, click **+**, choose **Browse** and pick `index.html`.
-4. In Lively **Settings → Wallpaper**, turn on mouse input so the pull-cord can be clicked.
+## how to use
 
-## Use your own picture
+you need Lively Wallpaper (free on the microsoft store)
 
-Replace `wallpaper.jpg` with any image. To move or resize the curtains, change the
-settings at the top of the script in `index.html`:
+- download this repo
+- open lively, hit the + button, browse and pick index.html
+- go to lively settings > wallpaper and turn on mouse input, otherwise the cord won't click
 
-| Setting | What it does |
-|---|---|
-| `AREA_LEFT` / `AREA_RIGHT` | Where the curtains start and end (fractions of the screen width) |
-| `FOLDS` | Number of folds in each drape |
-| `OPEN_TOP_W` / `OPEN_BOT_W` | How wide each drape is when open, at the top and at the bottom |
-| `SWAG_LOOPS` | Number of draped loops across the top |
+## your own picture
 
-The curtains remember whether they were open or closed.
+just swap wallpaper.jpg with whatever you want. if the curtains don't line up with your picture, open index.html and change AREA_LEFT at the top (0.5 means they start from the middle of the screen)
 
-## Files
-
-- `index.html`: the whole wallpaper (HTML canvas, no libraries)
-- `wallpaper.jpg`: the picture behind the curtains
+there's a few other numbers up there too for the folds and how wide they open, play around with them
